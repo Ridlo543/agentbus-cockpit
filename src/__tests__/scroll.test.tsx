@@ -200,6 +200,39 @@ describe('a turn that starts by itself', () => {
     await rerender(r, session(queued));
     expect(pos.get()).toBe(600);
   });
+
+  it('is followed when only the view itself went to the last reply\'s start', async () => {
+    fakeResizeObserver();
+    const r = await mount(session([turn('T1', 1, { state: 'working', reply: undefined })]));
+    const pos = stubScroll(r.msgs, 1000, 400, 600);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const top = this.classList.contains('m-agent') ? -200 : 0;
+      return { top, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: top, toJSON() {} } as DOMRect;
+    });
+
+    // The first turn ends and the queued one is not yet seen to start.
+    await rerender(r, session([queued[0]]));
+    expect(pos.get()).toBe(392);
+    act(() => void r.msgs.dispatchEvent(new Event('scroll')));
+    await rerender(r, session(queued));
+    expect(pos.get()).toBe(600);
+  });
+
+  it('leaves them where they are once they scroll from there', async () => {
+    fakeResizeObserver();
+    const r = await mount(session([turn('T1', 1, { state: 'working', reply: undefined })]));
+    const pos = stubScroll(r.msgs, 1000, 400, 600);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const top = this.classList.contains('m-agent') ? -200 : 0;
+      return { top, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: top, toJSON() {} } as DOMRect;
+    });
+
+    await rerender(r, session([queued[0]]));
+    act(() => void r.msgs.dispatchEvent(new Event('scroll')));
+    pretendScroll(r.msgs, 450);
+    await rerender(r, session(queued));
+    expect(pos.get()).toBe(450);
+  });
 });
 
 describe('signals other than running state never move the view', () => {

@@ -983,6 +983,9 @@ export const ConvoColumn: React.FC<ConvoColumnProps> = ({
   // off; a scroll back to the end turns it on. The code's own scrolls to the
   // end land at the end, so they keep it on.
   const followRef = useRef(true);
+  // Where the view itself put a reply's start (scrollReplyToTop), until the
+  // person scrolls away from it: that move is not theirs.
+  const placedRef = useRef<number | null>(null);
   // Whether the newest message is out of view, so the jump-to-end button shows.
   const [awayFromEnd, setAwayFromEnd] = useState(false);
   const readEnd = () => {
@@ -1037,6 +1040,7 @@ export const ConvoColumn: React.FC<ConvoColumnProps> = ({
     const reply = replies[replies.length - 1] ?? turnEl;
     const replyTop = el.scrollTop + (reply.getBoundingClientRect().top - el.getBoundingClientRect().top);
     el.scrollTop = replyStartTop(replyTop, el);
+    placedRef.current = el.scrollTop;
   };
 
   // The session's older turns, read a page at a time as the person scrolls up.
@@ -1097,6 +1101,7 @@ export const ConvoColumn: React.FC<ConvoColumnProps> = ({
     if (loadingOlderRef.current) noteAnchor();
     else if (older && el.clientHeight > 0 && el.scrollTop < OLDER_PX) loadOlder();
     followRef.current = followsEnd(el);
+    if (el.scrollTop !== placedRef.current) placedRef.current = null;
     setAwayFromEnd(!followRef.current);
     // The conversation never scrolls sideways: wide things scroll in their own
     // box. A browser can still shift it (a scrollIntoView, a text selection
@@ -1323,7 +1328,10 @@ export const ConvoColumn: React.FC<ConvoColumnProps> = ({
   useLayoutEffect(() => {
     const prev = prevRunningRef.current;
     if (runningId && runningId !== prev) {
-      if (followRef.current) scrollToEnd();
+      if (followRef.current || placedRef.current !== null) {
+        followRef.current = true;
+        scrollToEnd();
+      }
     } else if (!runningId && prev && followRef.current) {
       scrollReplyToTop(prev);
     }
