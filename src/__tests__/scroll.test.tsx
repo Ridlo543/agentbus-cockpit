@@ -201,24 +201,10 @@ describe('a turn that starts by itself', () => {
     expect(pos.get()).toBe(600);
   });
 
-  it('is followed when only the view itself went to the last reply\'s start', async () => {
-    fakeResizeObserver();
-    const r = await mount(session([turn('T1', 1, { state: 'working', reply: undefined })]));
-    const pos = stubScroll(r.msgs, 1000, 400, 600);
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      const top = this.classList.contains('m-agent') ? -200 : 0;
-      return { top, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: top, toJSON() {} } as DOMRect;
-    });
-
-    // The first turn ends and the queued one is not yet seen to start.
-    await rerender(r, session([queued[0]]));
-    expect(pos.get()).toBe(392);
-    act(() => void r.msgs.dispatchEvent(new Event('scroll')));
-    await rerender(r, session(queued));
-    expect(pos.get()).toBe(600);
-  });
-
-  it('is followed when older turns read above that reply moved the view', async () => {
+  // The first turn has ended with its reply 400 down the content, and the view
+  // went to the reply's start; the queued turn is not yet seen to start.
+  // `push` adds content above the reply.
+  async function atTheReply() {
     fakeResizeObserver();
     const show = (turns: Turn[]) => (
       <ConvoColumn session={session(turns)} selectedTurn={null} onSelectTurn={() => {}} live={LIVE} older onLoadOlder={async () => {}} />
@@ -226,38 +212,47 @@ describe('a turn that starts by itself', () => {
     const r = await render(show([turn('T1', 1, { state: 'working', reply: undefined })]));
     const msgs = r.container.querySelector('#c-msgs') as HTMLElement;
     const pos = stubScroll(msgs, 1000, 400, 600);
-    let pushed = 0;
+    let above = 0;
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      const top = this === msgs ? 0 : this.classList.contains('m-agent') ? -200 : pushed;
+      const top = this === msgs ? 0 : above - pos.get() + (this.classList.contains('m-agent') ? 400 : 0);
       return { top, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: top, toJSON() {} } as DOMRect;
     });
-    const scrolled = () => act(() => void msgs.dispatchEvent(new Event('scroll')));
-
-    await act(async () => r.root.render(show([queued[0]])));
+    const set = (turns: Turn[]) => act(async () => r.root.render(show(turns)));
+    await set([queued[0]]);
     expect(pos.get()).toBe(392);
-    scrolled();
-    pushed = 50;
+    pretendScroll(msgs, 392);
+    return { msgs, pos, set, push: (by: number) => void (above += by) };
+  }
+
+  it('is followed when only the view itself went to the last reply', async () => {
+    const { pos, set } = await atTheReply();
+    await set(queued);
+    expect(pos.get()).toBe(600);
+  });
+
+  it('is followed when older turns came in above that reply', async () => {
+    const { msgs, pos, set, push } = await atTheReply();
     const older = turn('T0', 0, { reply: 'before' });
-    await act(async () => r.root.render(show([older, queued[0]])));
+    push(50);
+    await set([older, queued[0]]);
     expect(pos.get()).toBe(442);
-    scrolled();
-    await act(async () => r.root.render(show([older, ...queued])));
+    pretendScroll(msgs, 442);
+    await set([older, ...queued]);
+    expect(pos.get()).toBe(600);
+  });
+
+  it('is followed when the browser kept that reply in place as text loaded above', async () => {
+    const { msgs, pos, set, push } = await atTheReply();
+    push(50);
+    pretendScroll(msgs, 442);
+    await set(queued);
     expect(pos.get()).toBe(600);
   });
 
   it('leaves them where they are once they scroll from there', async () => {
-    fakeResizeObserver();
-    const r = await mount(session([turn('T1', 1, { state: 'working', reply: undefined })]));
-    const pos = stubScroll(r.msgs, 1000, 400, 600);
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      const top = this.classList.contains('m-agent') ? -200 : 0;
-      return { top, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: top, toJSON() {} } as DOMRect;
-    });
-
-    await rerender(r, session([queued[0]]));
-    act(() => void r.msgs.dispatchEvent(new Event('scroll')));
-    pretendScroll(r.msgs, 450);
-    await rerender(r, session(queued));
+    const { msgs, pos, set } = await atTheReply();
+    pretendScroll(msgs, 450);
+    await set(queued);
     expect(pos.get()).toBe(450);
   });
 });
