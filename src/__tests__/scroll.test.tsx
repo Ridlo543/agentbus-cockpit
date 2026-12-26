@@ -218,6 +218,33 @@ describe('a turn that starts by itself', () => {
     expect(pos.get()).toBe(600);
   });
 
+  it('is followed when older turns read above that reply moved the view', async () => {
+    fakeResizeObserver();
+    const show = (turns: Turn[]) => (
+      <ConvoColumn session={session(turns)} selectedTurn={null} onSelectTurn={() => {}} live={LIVE} older onLoadOlder={async () => {}} />
+    );
+    const r = await render(show([turn('T1', 1, { state: 'working', reply: undefined })]));
+    const msgs = r.container.querySelector('#c-msgs') as HTMLElement;
+    const pos = stubScroll(msgs, 1000, 400, 600);
+    let pushed = 0;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const top = this === msgs ? 0 : this.classList.contains('m-agent') ? -200 : pushed;
+      return { top, bottom: 0, left: 0, right: 0, width: 0, height: 0, x: 0, y: top, toJSON() {} } as DOMRect;
+    });
+    const scrolled = () => act(() => void msgs.dispatchEvent(new Event('scroll')));
+
+    await act(async () => r.root.render(show([queued[0]])));
+    expect(pos.get()).toBe(392);
+    scrolled();
+    pushed = 50;
+    const older = turn('T0', 0, { reply: 'before' });
+    await act(async () => r.root.render(show([older, queued[0]])));
+    expect(pos.get()).toBe(442);
+    scrolled();
+    await act(async () => r.root.render(show([older, ...queued])));
+    expect(pos.get()).toBe(600);
+  });
+
   it('leaves them where they are once they scroll from there', async () => {
     fakeResizeObserver();
     const r = await mount(session([turn('T1', 1, { state: 'working', reply: undefined })]));

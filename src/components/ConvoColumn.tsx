@@ -1081,6 +1081,7 @@ export const ConvoColumn: React.FC<ConvoColumnProps> = ({
     anchorRef.current = null;
     const top = topInView(a.id);
     if (top !== null && top !== a.top) el.scrollTop += top - a.top;
+    if (placedRef.current !== null) placedRef.current = el.scrollTop;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [firstHeld]);
   // Turns too short to scroll give the person nothing to scroll up with:
