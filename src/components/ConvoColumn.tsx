@@ -1314,16 +1314,16 @@ export const ConvoColumn: React.FC<ConvoColumnProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session.id]);
 
-  // A turn that starts (Send, a switch to a running session, Ask's Allow)
-  // follows its end. A turn that ends brings its reply's start to the top —
-  // but only if the person was still at the end; if they had scrolled up to
-  // read, they are left where they are. A layout effect, so it runs before the
-  // content observer's callback for the same frame.
+  // A turn that starts follows its end, and a turn that ends brings its reply's
+  // start to the top — but only if the person was still at the end; if they
+  // had scrolled up to read, they are left where they are: a queued message's
+  // turn starts by itself. Send and a switch to another session go to the end
+  // on their own (above). A layout effect, so it runs before the content
+  // observer's callback for the same frame.
   useLayoutEffect(() => {
     const prev = prevRunningRef.current;
     if (runningId && runningId !== prev) {
-      followRef.current = true;
-      scrollToEnd();
+      if (followRef.current) scrollToEnd();
     } else if (!runningId && prev && followRef.current) {
       scrollReplyToTop(prev);
     }

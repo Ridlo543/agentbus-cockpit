@@ -178,6 +178,30 @@ describe('the conversation repositions when the turn ends', () => {
   });
 });
 
+describe('a turn that starts by itself', () => {
+  const queued = [turn('T1', 1, { state: 'completed', reply: 'the answer' }), turn('T2', 2, { state: 'working', reply: undefined })];
+
+  it('leaves the person where they are when they had scrolled up to read', async () => {
+    fakeResizeObserver();
+    const r = await mount(session([turn('T1', 1, { state: 'working', reply: undefined })]));
+    const pos = stubScroll(r.msgs, 1000, 400, 600);
+
+    // They read something earlier; the queued message's turn starts meanwhile.
+    pretendScroll(r.msgs, 120);
+    await rerender(r, session(queued));
+    expect(pos.get()).toBe(120);
+  });
+
+  it('is followed when the person is at the end', async () => {
+    fakeResizeObserver();
+    const r = await mount(session([turn('T1', 1, { state: 'working', reply: undefined })]));
+    const pos = stubScroll(r.msgs, 1000, 400, 500);
+
+    await rerender(r, session(queued));
+    expect(pos.get()).toBe(600);
+  });
+});
+
 describe('signals other than running state never move the view', () => {
   it('a stream reset mid-run is not read as a turn end', async () => {
     const { fireContent } = fakeResizeObserver();
